@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="ScoreOverlay" />
+  <title>ScoreOverlay — Cộng Điểm Hiện Trên Mọi Màn Hình</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon">★</div>
+        <div>
+          <h1>ScoreOverlay</h1>
+          <p class="subtitle">Cộng điểm từ Laptop, Điện thoại hoặc Máy tính bảng — Hiện đè lên PowerPoint</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div id="statusBadge" class="status-badge offline" title="Bấm để cài đặt kết nối Laptop / Trực tuyến">
+          <span class="dot"></span>
+          <span id="statusText">Đang kiểm tra kết nối...</span>
+        </div>
+        <button id="btnInstallPwa" class="btn btn-primary btn-sm hidden" type="button" title="Cài thành ứng dụng trên điện thoại/máy tính">📲 Cài App</button>
+        <button id="btnMobileSettingsToggle" class="btn btn-secondary btn-sm mobile-only" type="button">⚙ Cài đặt</button>
+        <button id="btnConnectModal" class="btn btn-accent desktop-only-btn" type="button">📱 Kết nối ĐT / Trực tuyến</button>
+        <button id="btnTestNotify" class="btn btn-secondary" type="button">Thử thông báo</button>
+        <button id="btnCustomModal" class="btn btn-primary" type="button">+ Thông báo tự do</button>
+      </div>
+    </header>
+
+    <!-- Online Banner -->
+    <section id="onlineSetupBanner" class="card banner-warn hidden">
+      <div class="banner-content">
+        <div>
+          <strong>Bạn đang mở bản trực tuyến!</strong>
+          <p>Nhập <b>Mã phòng</b> đang hiện trên Laptop (ScoreOverlay) để bấm cộng điểm từ điện thoại/máy tính bảng.</p>
+        </div>
+        <form id="quickRoomForm" class="quick-room-form">
+          <input id="inpQuickRoom" type="text" placeholder="Ví dụ: so-abc12-xyz89" autocomplete="off" />
+          <button class="btn btn-primary" type="submit">Kết nối</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Overlay Display Settings Bar -->
+    <section id="settingsBar" class="settings-bar card">
+      <div class="setting-group">
+        <label for="selPosition">Vị trí</label>
+        <select id="selPosition">
+          <option value="top-right">Góc trên phải</option>
+          <option value="top-center">Giữa phía trên</option>
+          <option value="center">Giữa màn hình</option>
+          <option value="bottom-right">Góc dưới phải</option>
+          <option value="top-left">Góc trên trái</option>
+          <option value="bottom-left">Góc dưới trái</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label for="selScreen">Màn hình</label>
+        <select id="selScreen">
+          <option value="all">Tất cả màn hình</option>
+          <option value="primary">Chỉ màn hình chính</option>
+          <option value="secondary">Chỉ màn hình phụ (Máy chiếu)</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label for="selDuration">Thời gian</label>
+        <select id="selDuration">
+          <option value="2200">Nhanh (2.2s)</option>
+          <option value="3500" selected>Vừa (3.5s)</option>
+          <option value="5000">Lâu (5s)</option>
+          <option value="7000">Rất lâu (7s)</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label for="selScale">Cỡ bảng</label>
+        <select id="selScale">
+          <option value="1">Vừa</option>
+          <option value="1.4">Lớn</option>
+          <option value="1.8" selected>Rất lớn</option>
+          <option value="2.3">Khổng lồ</option>
+          <option value="2.8">Cực đại (máy chiếu xa)</option>
+        </select>
+      </div>
+
+      <div class="setting-group">
+        <label for="selStyle">Kiểu bảng</label>
+        <select id="selStyle" title="Chọn kiểu bảng thông báo hoặc giao diện đã lưu"></select>
+      </div>
+
+      <div class="setting-group">
+        <button id="btnCustomizeModal" class="btn btn-secondary btn-sm" type="button">🎨 Giao diện &amp; Màu</button>
+      </div>
+
+      <div class="setting-group toggle-group">
+        <label for="chkSound">Âm thanh</label>
+        <label class="switch">
+          <input id="chkSound" type="checkbox" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Main Layout -->
+    <main class="main-grid">
+      <!-- Left: Multi-Tab Score Control -->
+      <section class="card panel-main">
+        <!-- Tabs Bar -->
+        <div class="tabs-bar">
+          <div id="tabsList" class="tabs-list"></div>
+          <button id="btnAddTab" class="btn btn-secondary btn-sm btn-add-tab" type="button">+ Tạo Tab</button>
+          <button id="btnSyncNow" class="btn btn-ghost btn-sm btn-add-tab" type="button" title="Đồng bộ danh sách ngay giữa Laptop và Điện thoại">🔄 Đồng bộ</button>
+          <button id="btnExportJson" class="btn btn-ghost btn-sm btn-add-tab" type="button" title="Tải xuống file sao lưu danh sách (.json)">⬇ Xuất</button>
+          <button id="btnImportJson" class="btn btn-ghost btn-sm btn-add-tab" type="button" title="Nhập danh sách từ file (.json)">⬆ Nhập</button>
+          <input id="inpImportFile" type="file" accept=".json,application/json" class="hidden" />
+        </div>
+
+        <!-- Active Tab Header -->
+        <div class="panel-header active-tab-header">
+          <div class="tab-title-wrap">
+            <h2 id="activeTabTitle">DS Học sinh</h2>
+            <span id="activeTabTypeBadge" class="pill">Học sinh</span>
+            <div id="viewModeSwitch" class="view-mode-switch">
+              <button id="btnViewList" class="view-mode-btn active" type="button">📋 Danh sách</button>
+              <button id="btnViewMap" class="view-mode-btn" type="button">🗺️ Sơ đồ lớp</button>
+            </div>
+            <button id="btnToggleFullscreen" class="btn btn-secondary btn-sm btn-fullscreen" type="button" title="Phóng to toàn màn hình (Esc để thoát)">⛶ Phóng to</button>
+          </div>
+          <div class="header-tools">
+            <button id="btnBulkPaste" class="btn btn-ghost btn-sm" type="button" title="Dán nhiều tên học sinh từ Excel/Word">Dán nhiều tên</button>
+            <button id="btnAutoDistribute" class="btn btn-ghost btn-sm hidden" type="button" title="Chia đều học sinh vào các nhóm">Chia đều HS</button>
+            <button id="btnRenameTab" class="btn btn-ghost btn-sm" type="button">Đổi tên tab</button>
+            <button id="btnDeleteTab" class="btn btn-ghost btn-sm" type="button">Xóa tab</button>
+            <button id="btnResetScores" class="btn btn-ghost btn-sm" type="button">Đặt điểm = 0</button>
+          </div>
+        </div>
+
+        <!-- Group option: sync score to members -->
+        <div id="groupSyncBar" class="group-sync-bar hidden">
+          <label class="checkbox-inline">
+            <input id="chkSyncGroupScore" type="checkbox" />
+            <span>Cộng/trừ điểm cho nhóm cũng tự động cộng/trừ cho từng học sinh trong nhóm</span>
+          </label>
+        </div>
+
+        <button id="btnMobileComposeToggle" class="btn btn-ghost btn-sm mobile-only mobile-compose-toggle" type="button">＋ Thêm HS &amp; Lý do ▾</button>
+        <div id="mobileComposeWrap" class="mobile-compose-wrap">
+          <!-- Add Student or Group Form -->
+          <form id="addForm" class="add-form">
+            <input
+              id="inpNewName"
+              type="text"
+              placeholder="Nhập tên học sinh (nhiều tên cách nhau bởi dấu phẩy)..."
+              autocomplete="off"
+            />
+            <button id="btnAddItem" class="btn btn-primary" type="submit">+ Thêm HS</button>
+          </form>
+
+          <!-- Reason Input + Quick Tags -->
+          <div class="reason-box">
+            <input
+              id="inpReason"
+              type="text"
+              placeholder="Lý do cộng/trừ điểm (tùy chọn, ví dụ: Phát biểu hay)..."
+              autocomplete="off"
+            />
+            <div class="reason-tags">
+              <button type="button" class="tag" data-reason="Phát biểu hay">Phát biểu hay</button>
+              <button type="button" class="tag" data-reason="Làm bài xuất sắc">Làm bài xuất sắc</button>
+              <button type="button" class="tag" data-reason="Hoạt động nhóm tốt">Hoạt động nhóm tốt</button>
+              <button type="button" class="tag" data-reason="Trả lời nhanh nhất">Trả lời nhanh nhất</button>
+              <button type="button" class="tag tag-clear" data-reason="">Xóa lý do</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Voice & Text Search Bar -->
+        <div class="search-voice-bar">
+          <div class="search-input-wrap">
+            <span class="search-icon">🔍</span>
+            <input
+              id="inpSearch"
+              type="text"
+              placeholder="Tìm nhanh theo tên hoặc bấm Micro để nói (VD: Minh Anh)..."
+              autocomplete="off"
+            />
+            <button id="btnClearSearch" class="btn-clear-search hidden" type="button" title="Xóa tìm kiếm">✕</button>
+          </div>
+          <button id="btnVoiceSearch" class="btn btn-voice" type="button" title="Bấm và nói tên học sinh">
+            <span class="mic-icon">🎙️</span>
+            <span id="voiceBtnLabel">Nói tên</span>
+          </button>
+        </div>
+
+        <!-- Voice Listening / Quick Result Banner -->
+        <div id="voiceStatusBar" class="voice-status-bar hidden"></div>
+
+        <!-- Items List (Students or Groups) -->
+        <div id="itemList" class="student-list"></div>
+
+        <!-- Classroom Seating Map View (4 columns paired 2+2 with center aisle, 4 desks/column) -->
+        <div id="seatMapSection" class="seat-map-section hidden">
+          <div class="seat-map-toolbar">
+            <div class="seat-toolbar-left">
+              <button id="btnAutoSeat" class="btn btn-primary btn-sm" type="button" title="Tự xếp các học sinh chưa có chỗ vào bàn trống">⚡ Xếp tự động</button>
+              <button id="btnFlipTeacherView" class="btn btn-secondary btn-sm" type="button" title="Đảo vị trí bục giảng (nhìn từ trên xuống hoặc từ dưới lên)">🔄 Đảo góc nhìn</button>
+              <button id="btnClearSeats" class="btn btn-ghost btn-sm" type="button" title="Bỏ toàn bộ học sinh ra khỏi sơ đồ (không xóa HS)">Xóa vị trí</button>
+            </div>
+            <div class="seat-toolbar-right">
+              <label class="seat-mini-opt">
+                Bàn/dãy:
+                <select id="selDesksPerCol">
+                  <option value="4" selected>4 bàn</option>
+                  <option value="5">5 bàn</option>
+                  <option value="6">6 bàn</option>
+                </select>
+              </label>
+              <label class="seat-mini-opt">
+                HS/bàn:
+                <select id="selSeatsPerDesk">
+                  <option value="1">1 HS</option>
+                  <option value="2" selected>2 HS</option>
+                  <option value="3">3 HS</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div id="seatMapBoard" class="seat-map-board"></div>
+
+          <!-- Unassigned Students Tray -->
+          <div id="unassignedTray" class="unassigned-tray hidden">
+            <div class="unassigned-header">
+              <span id="unassignedCountLabel">Học sinh chưa xếp chỗ:</span>
+              <span class="unassigned-hint">Bấm vào chỗ trống trên sơ đồ để xếp, hoặc bấm "⚡ Xếp tự động"</span>
+            </div>
+            <div id="unassignedChips" class="unassigned-chips"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Leaderboard & History -->
+      <aside id="sidebarPanel" class="sidebar">
+        <section class="card">
+          <div class="panel-header">
+            <h2 id="leaderboardTitle">Bảng xếp hạng</h2>
+            <span id="totalCountBadge" class="pill">0 mục</span>
+          </div>
+          <div id="leaderboard" class="leaderboard"></div>
+        </section>
+
+        <section class="card">
+          <div class="panel-header">
+            <h2>Lịch sử gần đây</h2>
+            <button id="btnClearHistory" class="btn btn-ghost btn-sm" type="button">Xóa</button>
+          </div>
+          <div id="historyList" class="history-list">
+            <p class="empty-hint">Chưa có thao tác cộng điểm nào.</p>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Create Tab Modal -->
+  <div id="createTabModal" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="panel-header">
+        <h2>Tạo Tab danh sách mới</h2>
+        <button id="btnCloseCreateTab" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <form id="createTabForm" class="modal-form">
+        <label>
+          Tên Tab
+          <input id="inpTabName" type="text" placeholder="Ví dụ: Lớp 10A2, Nhóm thảo luận, Tổ 1-4..." required autocomplete="off" />
+        </label>
+        <label>
+          Loại danh sách
+          <select id="selTabKind">
+            <option value="students">Danh sách Học sinh (cá nhân)</option>
+            <option value="groups">Danh sách Nhóm (có thể thêm HS vào nhóm)</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button id="btnCancelCreateTab" class="btn btn-secondary" type="button">Hủy</button>
+          <button class="btn btn-primary" type="submit">Tạo Tab</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Assign Students to Group Modal -->
+  <div id="memberPickerModal" class="modal-backdrop hidden">
+    <div class="modal modal-md card">
+      <div class="panel-header">
+        <div>
+          <h2 id="pickerGroupTitle">Thêm học sinh vào nhóm</h2>
+          <p class="subtitle">Chọn các học sinh từ danh sách học sinh để đưa vào nhóm này</p>
+        </div>
+        <button id="btnClosePicker" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+
+      <div class="picker-tools">
+        <input id="inpPickerSearch" type="text" placeholder="Tìm tên học sinh..." autocomplete="off" />
+        <select id="selSourceStudentTab" title="Chọn tab nguồn danh sách học sinh"></select>
+      </div>
+
+      <div id="pickerList" class="picker-list"></div>
+
+      <div class="modal-actions picker-footer">
+        <span id="pickerSelectedCount" class="pill">Đã chọn: 0</span>
+        <div class="inline-row">
+          <button id="btnCancelPicker" class="btn btn-secondary" type="button">Hủy</button>
+          <button id="btnSavePicker" class="btn btn-primary" type="button">Lưu thành viên</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bulk Paste Students Modal -->
+  <div id="bulkPasteModal" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="panel-header">
+        <h2>Dán danh sách nhiều tên</h2>
+        <button id="btnCloseBulk" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <form id="bulkPasteForm" class="modal-form">
+        <label>
+          Mỗi dòng một tên học sinh (có thể copy trực tiếp từ cột Excel/Word):
+          <textarea id="txtBulkNames" rows="8" placeholder="Nguyễn Văn An&#10;Trần Thị Bình&#10;Lê Minh Châu"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button id="btnCancelBulk" class="btn btn-secondary" type="button">Hủy</button>
+          <button class="btn btn-primary" type="submit">Thêm vào danh sách</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Connect Phone / Online Modal -->
+  <div id="connectModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg card">
+      <div class="panel-header">
+        <h2>📱 Kết nối Điện thoại / Máy tính bảng</h2>
+        <button id="btnCloseConnect" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+
+      <div class="connect-grid">
+        <div class="connect-box">
+          <div class="connect-title">
+            <span class="badge-mode online">Khuyên dùng</span>
+            <h3>Cách 1: Điều khiển Trực tuyến (Internet / 4G)</h3>
+          </div>
+          <p class="connect-desc">
+            Hoạt động dù điện thoại dùng 4G hay khác mạng Wi-Fi với laptop. Đưa thư mục <code>web/</code> lên
+            <b>Netlify Drop</b> hoặc <b>GitHub Pages</b> (miễn phí), rồi nhập Mã phòng bên dưới.
+          </p>
+
+          <div class="field-block">
+            <label>Mã phòng của Laptop (Room Code)</label>
+            <div class="inline-row">
+              <input id="inpRoomCode" type="text" placeholder="so-xxxxx-xxxxx" autocomplete="off" />
+              <button id="btnSaveRoom" class="btn btn-primary btn-sm" type="button">Lưu</button>
+              <button id="btnCopyRoom" class="btn btn-secondary btn-sm" type="button">Chép</button>
+              <button id="btnRegenRoom" class="btn btn-ghost btn-sm hidden" type="button">Đổi mã</button>
+            </div>
+          </div>
+
+          <div class="field-block">
+            <label>Đường dẫn trang web trực tuyến của bạn (tùy chọn để tạo mã QR)</label>
+            <input id="inpHostedUrl" type="text" placeholder="https://ten-trang-cua-ban.netlify.app/" autocomplete="off" />
+          </div>
+
+          <div id="onlineQrWrap" class="qr-area hidden">
+            <img id="imgOnlineQr" alt="QR trực tuyến" />
+            <div class="qr-info">
+              <div class="qr-label">Quét bằng camera điện thoại để mở ngay:</div>
+              <a id="lnkOnlineShare" href="#" target="_blank" rel="noopener" class="share-link"></a>
+              <button id="btnCopyOnlineLink" class="btn btn-secondary btn-sm" type="button">Sao chép link</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="lanConnectBox" class="connect-box">
+          <div class="connect-title">
+            <span class="badge-mode lan">Không cần host web</span>
+            <h3>Cách 2: Chung Wi-Fi nội bộ (LAN)</h3>
+          </div>
+          <p class="connect-desc">
+            Nếu điện thoại và laptop dùng chung 1 mạng Wi-Fi (không bị chặn LAN), quét mã QR hoặc mở link sau trên điện thoại:
+          </p>
+          <div id="lanLinksList" class="lan-list">
+            <p class="empty-hint">Mở trang này từ Laptop (http://localhost:8765) để xem địa chỉ Wi-Fi LAN.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="mode-switch-row">
+        <span>Chế độ gửi hiện tại:</span>
+        <select id="selTransportMode">
+          <option value="auto">Tự động (Ưu tiên Laptop nội bộ, nếu không sẽ gửi Trực tuyến)</option>
+          <option value="local">Chỉ gửi nội bộ (LAN / Localhost)</option>
+          <option value="online">Chỉ gửi Trực tuyến (Internet / 4G qua Mã phòng)</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Announcement Modal -->
+  <div id="customModal" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="panel-header">
+        <h2>Gửi thông báo tự do lên màn hình</h2>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+      <form id="customNotifyForm" class="modal-form">
+        <label>
+          Tiêu đề nhỏ
+          <input id="inpCustomTitle" type="text" value="THÔNG BÁO" />
+        </label>
+        <label>
+          Nội dung chính
+          <input id="inpCustomName" type="text" placeholder="Ví dụ: Hết giờ thảo luận nhóm!" required />
+        </label>
+        <label>
+          Mô tả thêm (tùy chọn)
+          <input id="inpCustomMessage" type="text" placeholder="Ví dụ: Mời các nhóm nộp kết quả" />
+        </label>
+        <div class="modal-actions">
+          <button id="btnCancelModal" class="btn btn-secondary" type="button">Hủy</button>
+          <button class="btn btn-primary" type="submit">Hiện lên màn hình ngay</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Customize Interface, Colors & Score Buttons Modal -->
+  <div id="customizeModal" class="modal-backdrop hidden">
+    <div class="modal modal-lg card modal-scroll">
+      <div class="panel-header">
+        <div>
+          <h2>🎨 Giao diện bảng thông báo &amp; Nút điểm</h2>
+          <p class="subtitle">Chọn kiểu hiển thị mới, lưu bộ giao diện yêu thích, hoặc tùy chỉnh màu &amp; nút điểm</p>
+        </div>
+        <button id="btnCloseCustomize" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+
+      <!-- Top: Visual Style Gallery -->
+      <div class="connect-box style-gallery-box">
+        <div class="connect-title">
+          <span class="badge-mode online">6 mẫu giao diện</span>
+          <h3>✨ Chọn kiểu bảng thông báo</h3>
+        </div>
+        <div id="styleGallery" class="style-gallery"></div>
+      </div>
+
+      <!-- Saved Theme Presets -->
+      <div class="connect-box saved-themes-box">
+        <div class="connect-title">
+          <span class="badge-mode lan">Lưu &amp; chuyển nhanh</span>
+          <h3>💾 Giao diện đã lưu của bạn</h3>
+        </div>
+        <p class="connect-desc">Lưu trọn bộ (Kiểu bảng + Màu sắc + Cỡ bảng + Nút điểm) để dùng lại hoặc đồng bộ sang điện thoại.</p>
+
+        <form id="saveThemeForm" class="inline-row">
+          <input id="inpThemePresetName" type="text" placeholder="Đặt tên giao diện mới (VD: Tiết Toán Sôi Động, Thi Đua Nhóm)..." required autocomplete="off" />
+          <button class="btn btn-primary btn-sm" type="submit">💾 Lưu giao diện hiện tại</button>
+        </form>
+
+        <div id="savedThemesList" class="saved-themes-list"></div>
+      </div>
+
+      <div class="customize-grid">
+        <!-- Left: Situation Colors -->
+        <div class="connect-box">
+          <div class="connect-title">
+            <span class="badge-mode online">Theo tình huống</span>
+            <h3>Màu sắc cho từng tình huống</h3>
+          </div>
+          <p class="connect-desc">Áp dụng khi mức điểm đó để màu "Theo tình huống".</p>
+
+          <div id="situationColorList" class="custom-rows"></div>
+
+          <div class="threshold-row">
+            <label for="inpCelebrateThreshold">Mốc điểm nổ hiệu ứng <b>"Xuất sắc!"</b> (≥):</label>
+            <input id="inpCelebrateThreshold" type="number" step="0.5" min="1" value="10" />
+          </div>
+        </div>
+
+        <!-- Right: Quick Score Buttons + Per-score Colors -->
+        <div class="connect-box">
+          <div class="connect-title">
+            <span class="badge-mode lan">Tùy chỉnh nút điểm</span>
+            <h3>Các nút điểm nhanh &amp; màu riêng</h3>
+          </div>
+          <p class="connect-desc">Thêm/xóa nút (+1, +2, +5, -1, -2...) và chọn màu riêng cho từng nút nếu muốn.</p>
+
+          <form id="addScoreBtnForm" class="inline-row">
+            <input id="inpNewScoreVal" type="number" step="0.5" placeholder="Nhập số điểm (VD: 2, 5, -2)..." required />
+            <button class="btn btn-primary btn-sm" type="submit">+ Thêm nút</button>
+          </form>
+
+          <div id="scoreButtonConfigList" class="custom-rows score-config-scroll"></div>
+        </div>
+      </div>
+
+      <div class="modal-actions customize-footer">
+        <button id="btnResetCustomize" class="btn btn-ghost btn-sm" type="button">↺ Khôi phục mặc định</button>
+        <button id="btnDoneCustomize" class="btn btn-primary" type="button">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Seat Quick Action Modal (Score a seated student OR assign a student to a seat) -->
+  <div id="seatActionModal" class="modal-backdrop hidden">
+    <div class="modal card">
+      <div class="panel-header">
+        <div>
+          <h2 id="seatModalTitle">Vị trí bàn</h2>
+          <p id="seatModalSubtitle" class="subtitle"></p>
+        </div>
+        <button id="btnCloseSeatModal" class="btn btn-ghost btn-sm" type="button">✕</button>
+      </div>
+
+      <!-- Mode A: Seat is occupied -> Quick Score + Change/Remove -->
+      <div id="seatOccupiedBody" class="seat-modal-body hidden">
+        <div class="seat-student-banner">
+          <div id="seatStudentScore" class="student-score">0</div>
+          <div>
+            <div id="seatStudentName" class="seat-student-fullname"></div>
+            <div class="subtitle">Bấm nút điểm bên dưới để cộng/trừ &amp; hiện lên PowerPoint ngay</div>
+          </div>
+        </div>
+
+        <div id="seatQuickScoreBtns" class="seat-quick-scores"></div>
+
+        <div class="seat-modal-secondary">
+          <button id="btnSeatSwapStudent" class="btn btn-secondary btn-sm" type="button">Đổi HS khác vào chỗ này</button>
+          <button id="btnSeatRemoveStudent" class="btn btn-ghost btn-sm" type="button">Gỡ khỏi chỗ ngồi</button>
+        </div>
+      </div>
+
+      <!-- Mode B: Assign / Pick a student for this seat -->
+      <div id="seatAssignBody" class="seat-modal-body hidden">
+        <input id="inpSeatAssignSearch" type="text" placeholder="Tìm tên học sinh để xếp vào chỗ này..." autocomplete="off" />
+        <div id="seatAssignList" class="picker-list"></div>
+        <form id="seatQuickCreateForm" class="inline-row">
+          <input id="inpSeatNewStudent" type="text" placeholder="Hoặc nhập tên HS mới vào luôn chỗ này..." autocomplete="off" />
+          <button class="btn btn-primary btn-sm" type="submit">+ Tạo &amp; xếp</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation Bar (PWA) -->
+  <nav id="mobileBottomNav" class="mobile-bottom-nav" aria-label="Điều hướng điện thoại">
+    <button type="button" class="mob-nav-btn active" data-mob-tab="score">
+      <span class="mob-nav-ico">🎯</span>
+      <span>Chấm điểm</span>
+    </button>
+    <button type="button" class="mob-nav-btn" data-mob-tab="rank">
+      <span class="mob-nav-ico">🏆</span>
+      <span>Xếp hạng</span>
+    </button>
+    <button id="btnMobVoice" type="button" class="mob-nav-btn mob-nav-voice">
+      <span class="mob-nav-ico">🎙️</span>
+      <span>Nói tên</span>
+    </button>
+    <button id="btnMobTheme" type="button" class="mob-nav-btn">
+      <span class="mob-nav-ico">🎨</span>
+      <span>Giao diện</span>
+    </button>
+    <button id="btnMobConnect" type="button" class="mob-nav-btn">
+      <span class="mob-nav-ico">📱</span>
+      <span>Kết nối</span>
+    </button>
+  </nav>
+
+  <!-- Local web toast -->
+  <div id="webToast" class="web-toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
