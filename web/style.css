@@ -2248,6 +2248,27 @@ body {
   font-size: 13px;
 }
 
+.random-dur-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #fde68a;
+  font-weight: 700;
+}
+
+.random-custom-sec {
+  width: 66px;
+  padding: 4px 6px !important;
+  text-align: center;
+  font-size: 12.5px !important;
+  font-weight: 700;
+}
+
+.random-custom-unit {
+  font-size: 12px;
+  color: var(--muted);
+}
+
 .random-stage {
   position: relative;
   text-align: center;
@@ -2267,6 +2288,22 @@ body {
 .random-stage.spinning {
   border-color: #38bdf8;
   box-shadow: 0 0 28px rgba(56, 189, 248, 0.35), inset 0 0 30px rgba(56, 189, 248, 0.2);
+}
+
+.random-stage.spinning.dramatic-final {
+  border-color: #f97316;
+  background: radial-gradient(circle at top, rgba(249, 115, 22, 0.34), rgba(190, 18, 60, 0.26) 48%, rgba(15, 23, 42, 0.96) 80%);
+  box-shadow: 0 0 36px rgba(249, 115, 22, 0.55), inset 0 0 34px rgba(244, 63, 94, 0.28);
+  animation: dramaticPulse 0.48s ease-in-out infinite;
+}
+
+@keyframes dramaticPulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.018);
+  }
 }
 
 .random-stage.locked {

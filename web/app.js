@@ -204,6 +204,9 @@ const randomProgressPill = document.getElementById("randomProgressPill");
 const btnCloseRandomModal = document.getElementById("btnCloseRandomModal");
 const chkRandomNoRepeat = document.getElementById("chkRandomNoRepeat");
 const chkRandomShowOverlay = document.getElementById("chkRandomShowOverlay");
+const selRandomSpinDuration = document.getElementById("selRandomSpinDuration");
+const inpRandomSpinCustomSec = document.getElementById("inpRandomSpinCustomSec");
+const lblRandomSpinCustomUnit = document.getElementById("lblRandomSpinCustomUnit");
 const btnResetRandomPool = document.getElementById("btnResetRandomPool");
 const randomStageCard = document.getElementById("randomStageCard");
 const randomStageLabel = document.getElementById("randomStageLabel");
@@ -1717,7 +1720,7 @@ function renderCustomizeModal() {
     { key: "celebrate", label: "⭐ Điểm Xuất sắc (≥ mốc)", sample: { name: "Hoàng Ngọc Minh Anh", delta: Number(settings.celebrateThreshold || 10), total: 40, type: "celebrate", reason: "Xuất sắc!" } },
     { key: "subtract", label: "🔻 Trừ điểm (HS & Nhóm)", sample: { name: "Nhóm 2", delta: -1, total: 14, type: "subtract", reason: "Cần chú ý hơn" } },
     { key: "info", label: "📢 Thông báo tự do", sample: { title: "THÔNG BÁO", name: "Hết giờ thảo luận!", message: "Mời các nhóm trình bày", type: "info" } },
-    { key: "randomPick", label: "🎲 Gọi ngẫu nhiên trả lời", sample: { title: "MỜI TRẢ LỜI", name: "Hoàng Ngọc Minh Anh", message: "Dãy 2 • Bàn 3 • Đang có 12 điểm", type: "pick", candidates: ["Nguyễn Văn An", "Trần Thị Bình", "Lê Minh Châu", "Hoàng Ngọc Minh Anh"] } }
+    { key: "randomPick", label: "🎲 Gọi ngẫu nhiên trả lời", sample: { title: "MỜI TRẢ LỜI", name: "Hoàng Ngọc Minh Anh", message: "Dãy 2 • Bàn 3 • Đang có 12 điểm", type: "pick", candidates: ["Nguyễn Văn An", "Trần Thị Bình", "Lê Minh Châu", "Hoàng Ngọc Minh Anh"], spinDuration: getRandomSpinDurationMs(), duration: getRandomSpinDurationMs() + 4000 } }
   ];
 
   situationColorList.innerHTML = "";
@@ -3338,9 +3341,50 @@ seatQuickCreateForm.addEventListener("submit", e => {
 
 // ---------- Synchronized Random Student / Group Picker ----------
 
+const RANDOM_SPIN_PRESETS = [1200, 2500, 4000, 6000, 8000];
+
+function getRandomSpinDurationMs() {
+  const raw = Number(workspace.randomSpinDurationMs);
+  if (!Number.isFinite(raw) || raw <= 0) return 2500;
+  return Math.round(Math.min(15000, Math.max(800, raw)));
+}
+
+function buildRouletteDelays(spinDurationMs) {
+  const spinMs = Math.min(15000, Math.max(800, Number(spinDurationMs) || 2500));
+  const count = Math.min(48, Math.max(10, Math.round(spinMs / 105)));
+  const weights = [];
+  let sum = 0;
+  for (let i = 0; i < count; i++) {
+    const p = i / count;
+    const w = 0.38 + 2.4 * Math.pow(p, 2.2);
+    weights.push(w);
+    sum += w;
+  }
+  return weights.map(w => Math.max(25, Math.round((spinMs * w) / sum)));
+}
+
+function syncRandomDurationUI() {
+  if (!selRandomSpinDuration || !inpRandomSpinCustomSec || !lblRandomSpinCustomUnit) return;
+  const ms = getRandomSpinDurationMs();
+  const isPreset = RANDOM_SPIN_PRESETS.includes(ms);
+  if (isPreset) {
+    selRandomSpinDuration.value = String(ms);
+    inpRandomSpinCustomSec.classList.add("hidden");
+    lblRandomSpinCustomUnit.classList.add("hidden");
+  } else {
+    selRandomSpinDuration.value = "custom";
+    inpRandomSpinCustomSec.value = String(Math.round((ms / 1000) * 10) / 10);
+    inpRandomSpinCustomSec.classList.remove("hidden");
+    lblRandomSpinCustomUnit.classList.remove("hidden");
+  }
+}
+
 function ensureRandomState(tab) {
   if (typeof workspace.randomNoRepeat !== "boolean") workspace.randomNoRepeat = true;
   if (typeof workspace.randomShowOverlay !== "boolean") workspace.randomShowOverlay = true;
+  if (!Number.isFinite(Number(workspace.randomSpinDurationMs)) || Number(workspace.randomSpinDurationMs) < 800) {
+    workspace.randomSpinDurationMs = 2500;
+  }
   if (!tab) return [];
   if (!Array.isArray(tab.randomPickedIds)) tab.randomPickedIds = [];
   const validIds = new Set(tab.items.map(x => x.id));
@@ -3370,12 +3414,15 @@ function buildSpinCandidates(tab, winnerName) {
   return picked;
 }
 
-function buildPickOverlayPayload(tab, item, seatLabel, candidates = null) {
+function buildPickOverlayPayload(tab, item, seatLabel, candidates = null, spinMs = null) {
   const isGroup = tab.kind === "groups";
   const detailParts = [];
   if (seatLabel) detailParts.push(seatLabel);
   detailParts.push(`Điểm hiện tại: ${item.score}`);
   if (!seatLabel) detailParts.push(isGroup ? "Mời nhóm trả lời!" : "Mời trả lời câu hỏi!");
+
+  const hasSpin = Array.isArray(candidates) && candidates.length > 1;
+  const effectiveSpinMs = hasSpin ? Math.min(15000, Math.max(800, Number(spinMs) || getRandomSpinDurationMs())) : 0;
 
   const payload = {
     title: isGroup ? "MỜI NHÓM TRẢ LỜI" : "MỜI TRẢ LỜI",
@@ -3383,10 +3430,13 @@ function buildPickOverlayPayload(tab, item, seatLabel, candidates = null) {
     message: detailParts.join(" • "),
     type: "pick",
     color: settings.situationColors.randomPick || "violet",
-    duration: Math.max(Number(settings.duration) || 3500, 6000)
+    duration: hasSpin
+      ? effectiveSpinMs + Math.max(Number(settings.duration) || 3500, 4500)
+      : Math.max(Number(settings.duration) || 3500, 5500)
   };
-  if (Array.isArray(candidates) && candidates.length > 1) {
+  if (hasSpin) {
     payload.candidates = candidates;
+    payload.spinDuration = effectiveSpinMs;
   }
   return payload;
 }
@@ -3460,6 +3510,7 @@ function renderRandomPickerModal() {
   randomModalTitle.textContent = isGroup ? "🎲 Gọi ngẫu nhiên nhóm" : "🎲 Gọi ngẫu nhiên trả lời";
   chkRandomNoRepeat.checked = Boolean(workspace.randomNoRepeat);
   chkRandomShowOverlay.checked = Boolean(workspace.randomShowOverlay);
+  syncRandomDurationUI();
 
   randomProgressPill.textContent = workspace.randomNoRepeat
     ? `${remainingCount}/${tab.items.length} chưa gọi`
@@ -3623,9 +3674,12 @@ function spinRandomPicker() {
   const winner = pool[Math.floor(Math.random() * pool.length)];
   const seatLabel = findSeatLocationForStudent(tab, winner.id);
   const candidates = buildSpinCandidates(tab, winner.name);
+  const spinMs = getRandomSpinDurationMs();
+  const delays = buildRouletteDelays(spinMs);
+  const totalSpinMs = delays.reduce((a, b) => a + b, 0);
 
   if (workspace.randomShowOverlay) {
-    sendOverlayNotification(buildPickOverlayPayload(tab, winner, seatLabel, candidates));
+    sendOverlayNotification(buildPickOverlayPayload(tab, winner, seatLabel, candidates, spinMs));
   }
 
   isRandomSpinning = true;
@@ -3635,10 +3689,24 @@ function spinRandomPicker() {
   randomScoreFeedback.classList.add("hidden");
   randomStageCard.className = "random-stage spinning";
   randomStageLabel.textContent = "🎲 Đang quay chọn ngẫu nhiên...";
-  randomPickedMeta.textContent = "Đang đồng bộ lên màn hình chiếu...";
+  randomPickedMeta.textContent = `Đang quay... còn ${(totalSpinMs / 1000).toFixed(1)}s`;
 
-  const delays = [55, 60, 65, 70, 80, 90, 105, 120, 140, 160, 185];
   let step = 0;
+  let elapsedMs = 0;
+  let lastIdx = -1;
+
+  const pickPreviewName = avoidWinner => {
+    if (candidates.length === 0) return winner.name;
+    for (let t = 0; t < 8; t++) {
+      const idx = Math.floor(Math.random() * candidates.length);
+      if (candidates.length > 1 && idx === lastIdx) continue;
+      if (avoidWinner && candidates.length > 2 && candidates[idx] === winner.name) continue;
+      lastIdx = idx;
+      return candidates[idx];
+    }
+    lastIdx = (lastIdx + 1) % candidates.length;
+    return candidates[lastIdx];
+  };
 
   const tick = () => {
     if (step >= delays.length) {
@@ -3675,9 +3743,21 @@ function spinRandomPicker() {
       return;
     }
 
-    const previewName = candidates.length > 0 ? candidates[step % candidates.length] : winner.name;
-    randomPickedName.textContent = previewName;
+    const isDramatic = step >= delays.length * 0.7;
+    if (isDramatic) {
+      randomStageCard.classList.add("dramatic-final");
+      randomStageLabel.textContent = "🔥 Sắp dừng lại rồi...";
+    }
+
+    const remSec = Math.max(0.1, (totalSpinMs - elapsedMs) / 1000).toFixed(1);
+    randomPickedMeta.textContent = isDramatic
+      ? `Hồi hộp... còn ${remSec}s`
+      : `Đang quay... còn ${remSec}s`;
+
+    const isLastStep = step === delays.length - 1;
+    randomPickedName.textContent = pickPreviewName(isLastStep);
     const waitMs = delays[step++];
+    elapsedMs += waitMs;
     randomSpinTimer = setTimeout(tick, waitMs);
   };
 
@@ -3749,6 +3829,40 @@ if (chkRandomShowOverlay) {
   chkRandomShowOverlay.addEventListener("change", () => {
     workspace.randomShowOverlay = chkRandomShowOverlay.checked;
     saveWorkspace();
+  });
+}
+if (selRandomSpinDuration) {
+  selRandomSpinDuration.addEventListener("change", () => {
+    if (selRandomSpinDuration.value === "custom") {
+      inpRandomSpinCustomSec.classList.remove("hidden");
+      lblRandomSpinCustomUnit.classList.remove("hidden");
+      inpRandomSpinCustomSec.focus();
+      const customSec = Number(inpRandomSpinCustomSec.value);
+      const ms = Number.isFinite(customSec) && customSec >= 0.8
+        ? Math.round(Math.min(15, customSec) * 1000)
+        : 5000;
+      workspace.randomSpinDurationMs = ms;
+    } else {
+      inpRandomSpinCustomSec.classList.add("hidden");
+      lblRandomSpinCustomUnit.classList.add("hidden");
+      workspace.randomSpinDurationMs = Number(selRandomSpinDuration.value) || 2500;
+    }
+    saveWorkspace();
+    showWebToast(`Đã chỉnh thời gian quay: ${(getRandomSpinDurationMs() / 1000).toFixed(1).replace(/\.0$/, "")} giây`);
+  });
+}
+if (inpRandomSpinCustomSec) {
+  inpRandomSpinCustomSec.addEventListener("change", () => {
+    const sec = Number(String(inpRandomSpinCustomSec.value).replace(",", "."));
+    if (!Number.isFinite(sec)) {
+      syncRandomDurationUI();
+      return;
+    }
+    const clampedSec = Math.min(15, Math.max(0.8, sec));
+    inpRandomSpinCustomSec.value = String(Math.round(clampedSec * 10) / 10);
+    workspace.randomSpinDurationMs = Math.round(clampedSec * 1000);
+    saveWorkspace();
+    showWebToast(`Đã chỉnh thời gian quay: ${clampedSec.toFixed(1).replace(/\.0$/, "")} giây`);
   });
 }
 if (btnResetRandomPool) {

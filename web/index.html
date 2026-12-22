@@ -589,6 +589,19 @@
           <input id="chkRandomShowOverlay" type="checkbox" checked />
           <span>Hiện lên màn hình chiếu</span>
         </label>
+        <label class="seat-mini-opt random-dur-opt">
+          ⏱ Quay:
+          <select id="selRandomSpinDuration" title="Chọn thời gian quay tạo độ kịch tính">
+            <option value="1200">⚡ Nhanh (1.2s)</option>
+            <option value="2500" selected>🎯 Vừa (2.5s)</option>
+            <option value="4000">🔥 Kịch tính (4s)</option>
+            <option value="6000">🎬 Siêu kịch tính (6s)</option>
+            <option value="8000">🥁 Cực căng (8s)</option>
+            <option value="custom">✏️ Tùy chỉnh...</option>
+          </select>
+          <input id="inpRandomSpinCustomSec" type="number" min="0.8" max="15" step="0.5" value="5" class="random-custom-sec hidden" title="Nhập số giây quay (0.8 - 15 giây)" />
+          <span id="lblRandomSpinCustomUnit" class="random-custom-unit hidden">giây</span>
+        </label>
         <button id="btnResetRandomPool" class="btn btn-ghost btn-sm" type="button">↺ Làm mới lượt gọi</button>
       </div>
 
