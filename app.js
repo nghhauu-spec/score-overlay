@@ -111,14 +111,19 @@ let mqttReconnectTimer = null;
 let mqttRxBuffer = new Uint8Array(0);
 const mqttPendingQueue = [];
 let syncDebounceTimer = null;
+let pendingForcePullFromPc = false;
+let mqttNeedSyncReqAfterSub = false;
 
 // Read ?room=... from URL if provided
 const urlParams = new URLSearchParams(window.location.search);
 const urlRoom = (urlParams.get("room") || "").trim();
 if (urlRoom) {
   settings.roomCode = urlRoom;
-  if (!IS_SERVED_BY_OVERLAY_PORT && settings.transportMode === "auto") {
-    settings.transportMode = "online";
+  if (!IS_SERVED_BY_OVERLAY_PORT) {
+    pendingForcePullFromPc = true;
+    if (settings.transportMode === "auto") {
+      settings.transportMode = "online";
+    }
   }
   saveSettings();
 } else if (IS_SERVED_BY_OVERLAY_PORT && settings.transportMode === "online") {
@@ -321,7 +326,7 @@ function createDefaultWorkspace() {
   } catch {}
 
   return {
-    updatedAt: Date.now(),
+    updatedAt: 0,
     activeTabId: "tab_students",
     tabs: [
       {
@@ -548,6 +553,9 @@ async function probeStatusAt(baseUrl, timeoutMs = 1500) {
 async function checkLocalOverlayStatus() {
   if (window.location.protocol === "https:") {
     isLocalConnected = false;
+    if (settings.roomCode && !mqttWs) {
+      connectOnlineSyncStream(true);
+    }
     updateStatusBadge();
     return;
   }
@@ -589,7 +597,7 @@ async function checkLocalOverlayStatus() {
     const localUpdatedAt = Number(workspace.updatedAt || 0);
     if (remoteUpdatedAt > localUpdatedAt) {
       await pullWorkspaceFromLocalServer();
-    } else if (remoteUpdatedAt === 0 && workspace.tabs.length > 0) {
+    } else if (localUpdatedAt > remoteUpdatedAt && workspace.tabs.length > 0) {
       pushWorkspaceToLocalServer();
     }
 
@@ -2439,15 +2447,19 @@ function scheduleWorkspaceSync() {
   }, 250);
 }
 
-async function pushWorkspaceToLocalServer() {
-  if (!isLocalConnected) return;
+async function pushWorkspaceToLocalServer(force = false) {
+  if (!isLocalConnected) return null;
   try {
-    await fetch(`${localApiBase}/api/workspace`, {
+    const res = await fetch(`${localApiBase}/api/workspace${force ? "?force=1" : ""}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(workspace)
     });
-  } catch {}
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
 }
 
 async function pullWorkspaceFromLocalServer() {
@@ -2481,17 +2493,19 @@ function requestOnlineSync() {
   sendOrQueueMqttPacket(room, pkt);
 }
 
-function applyIncomingWorkspace(incoming, notifyUser = false) {
+function applyIncomingWorkspace(incoming, notifyUser = false, force = false) {
   if (!incoming || !Array.isArray(incoming.tabs) || incoming.tabs.length === 0) return false;
   const incomingTs = Number(incoming.updatedAt || 0);
   const currentTs = Number(workspace.updatedAt || 0);
-  if (incomingTs > 0 && incomingTs <= currentTs) return false;
+  if (!force && currentTs > 0 && incomingTs > 0 && incomingTs <= currentTs) return false;
 
   const prevActiveId = workspace.activeTabId;
   workspace = incoming;
   if (!workspace.tabs.some(t => t.id === workspace.activeTabId)) {
     workspace.activeTabId = workspace.tabs.some(t => t.id === prevActiveId) ? prevActiveId : workspace.tabs[0].id;
   }
+
+  pendingForcePullFromPc = false;
 
   // Apply synced score buttons & situation colors if included
   if (incoming.customConfig && typeof incoming.customConfig === "object") {
@@ -2568,6 +2582,12 @@ function handleMqttIncomingBytes(chunk) {
           mqttWs.send(mqttPendingQueue.shift());
         }
       }
+    } else if (pktType === 9) {
+      // SUBACK — now safe to request latest workspace from PC
+      if (mqttNeedSyncReqAfterSub) {
+        mqttNeedSyncReqAfterSub = false;
+        requestOnlineSync();
+      }
     } else if (pktType === 3) {
       // PUBLISH
       if (body.length < 2) continue;
@@ -2585,7 +2605,9 @@ function handleMqttIncomingBytes(chunk) {
           const env = JSON.parse(payloadStr);
           if (env && env.sender !== CLIENT_ID && env.workspace) {
             const wsObj = typeof env.workspace === "string" ? JSON.parse(env.workspace) : env.workspace;
-            applyIncomingWorkspace(wsObj, false);
+            const forceApply = Boolean(env.reply || pendingForcePullFromPc);
+            const shouldNotify = Boolean(pendingForcePullFromPc);
+            applyIncomingWorkspace(wsObj, shouldNotify, forceApply);
           }
         } catch {}
       }
@@ -2607,12 +2629,18 @@ function connectOnlineSyncStream(alsoRequestSync = false) {
   }
 
   if (mqttWs && mqttRoom === room && (mqttWs.readyState === WebSocket.OPEN || mqttWs.readyState === WebSocket.CONNECTING)) {
-    if (alsoRequestSync) requestOnlineSync();
+    if (alsoRequestSync) {
+      if (mqttConnected) requestOnlineSync();
+      else mqttNeedSyncReqAfterSub = true;
+    }
     return;
   }
 
   closeMqttConnection();
   mqttRoom = room;
+  if (alsoRequestSync) {
+    mqttNeedSyncReqAfterSub = true;
+  }
 
   const brokerUrl = MQTT_BROKERS[mqttBrokerIdx % MQTT_BROKERS.length];
   let ws;
@@ -2629,9 +2657,6 @@ function connectOnlineSyncStream(alsoRequestSync = false) {
     if (mqttWs !== ws) return;
     mqttRxBuffer = new Uint8Array(0);
     ws.send(mqttBuildConnect(CLIENT_ID));
-    if (alsoRequestSync) {
-      requestOnlineSync();
-    }
     clearInterval(mqttPingTimer);
     mqttPingTimer = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN && mqttConnected) {
@@ -2679,15 +2704,20 @@ window.addEventListener("storage", event => {
 // Manual sync button
 btnSyncNow.addEventListener("click", async () => {
   if (isLocalConnected) {
-    const pulled = await pullWorkspaceFromLocalServer();
-    if (!pulled) {
-      await pushWorkspaceToLocalServer();
+    const res = await pushWorkspaceToLocalServer(true);
+    if (res && res.mqttConnected) {
+      showWebToast("✅ Đã lưu & đẩy danh sách chuẩn từ PC lên phòng trực tuyến!");
+    } else {
+      showWebToast("Đã lưu vào PC (đang chờ kết nối mạng trực tuyến)...");
     }
-    showWebToast("Đã đồng bộ với Laptop & gửi lên phòng trực tuyến!");
   } else if (settings.roomCode) {
-    connectOnlineSyncStream(true);
-    publishWorkspaceOnline(JSON.stringify(workspace));
-    showWebToast("Đã gửi yêu cầu đồng bộ trực tuyến!");
+    pendingForcePullFromPc = true;
+    if (mqttWs && mqttConnected && mqttWs.readyState === WebSocket.OPEN) {
+      requestOnlineSync();
+    } else {
+      connectOnlineSyncStream(true);
+    }
+    showWebToast("🔄 Đang tải danh sách chuẩn từ PC...");
   } else {
     showWebToast("Hãy bật ScoreOverlay trên Laptop hoặc nhập Mã phòng để đồng bộ!");
     openConnectModal();
